@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Movie Studio: Explore, Predict, Recommend</title>
-<meta name="description" content="End-to-end MovieLens data product: rating prediction with calibrated intervals, item-based recommendations, Dash dashboard and FastAPI service.">
+<meta name="description" content="End-to-end MovieLens data product: rating prediction with 80% intervals, item-based recommendations, Dash dashboard and FastAPI service.">
 <style>
   :root { --bg:#fff; --fg:#1b1f24; --muted:#59636e; --card:#f6f8fa; --line:#d0d7de; --accent:#0969da; }
   @media (prefers-color-scheme: dark) {
@@ -34,7 +34,7 @@
 <body>
 <main>
   <h1>🎬 Movie Studio</h1>
-  <p class="lead">An end-to-end data product on MovieLens: predict a movie's rating with a calibrated 80% interval, and recommend similar movies with item-based collaborative filtering.</p>
+  <p class="lead">An end-to-end data product on MovieLens: predict a movie's rating with an 80% interval, and recommend similar movies with item-based collaborative filtering.</p>
   <div class="btns">
     <a class="primary" href="https://movie-studio-10il.onrender.com">Live demo</a>
     <a href="https://github.com/jacobconner069/movie-studio">Source on GitHub</a>
@@ -45,22 +45,24 @@
   <div class="grid">
     <div class="card"><h3>Explore</h3><p>Filter ~9,700 movies by genre, year, and popularity with live charts.</p></div>
     <div class="card"><h3>Predict</h3><p>Gradient boosting + quantile regression gives a rating and an 80% interval, with a what-if curve over release year.</p></div>
-    <div class="card"><h3>Recommend</h3><p>User-centered, shrinkage-adjusted item-item similarity on sparse matrices.</p></div>
+    <div class="card"><h3>Recommend</h3><p>Shrinkage-adjusted item-item similarity on liked movies, using sparse matrices.</p></div>
     <div class="card"><h3>Serve</h3><p>Same core layer behind a Dash dashboard and a validated FastAPI service.</p></div>
   </div>
 
   <h2>Screenshots</h2>
-  <!-- Replace with real screenshots: docs/screenshots/explore.png etc. -->
   <p><img src="screenshots/explore.png" alt="Explore tab" onerror="this.style.display='none'"></p>
   <p><img src="screenshots/predict.png" alt="Predict tab" onerror="this.style.display='none'"></p>
 
   <h2>Results</h2>
-  <p>Add the tables from <code>docs/RESULTS.md</code> here after running <code>python evaluate.py</code> on the real dataset.</p>
+  <table><tr><th>Rating model (5-fold CV)</th><th>RMSE</th><th>R²</th></tr><tr><td>Predict the mean</td><td>0.505</td><td>0.00</td></tr><tr><td>Ridge</td><td>0.427</td><td>0.29</td></tr><tr><td>Random forest</td><td>0.396</td><td>0.38</td></tr><tr><td>Gradient boosting</td><td>0.391</td><td>0.40</td></tr></table>
+  <br>
+  <table><tr><th>Recommender</th><th>Hit rate @ 10</th><th>Catalog coverage</th></tr><tr><td>Item-based CF</td><td>13.0%</td><td>14.0%</td></tr><tr><td>Most popular</td><td>10.3%</td><td>1.0%</td></tr></table>
+  <p>Held-out test (298 users, shrinkage chosen on 297 others): 11.1% hit rate @ 10 vs 8.4% for most-popular (difference +2.7 points, 95% CI -0.7 to +6.0, so not conclusive). The previous mean-centred method scored 8.1%. Reproduce with python compare.py. The tables show a separate 300-user run of evaluate.py.</p>
 
   <h2>Engineering</h2>
   <ul>
     <li>Hold-out evaluation that rebuilds similarities without the hidden rating (no leakage), compared against a popularity baseline</li>
-    <li>Interval coverage measured, not assumed; baselines: mean, ridge, random forest</li>
+    <li>Conformal calibration: 78.9% test coverage for an 80% interval; baselines: mean, ridge, random forest</li>
     <li>16 offline tests, GitHub Actions CI, Dockerfile with non-root user and health check</li>
   </ul>
 

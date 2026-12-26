@@ -29,7 +29,7 @@ DATA_URL = "https://files.grouplens.org/datasets/movielens/ml-latest-small.zip"
 
 MIN_RATINGS = 10        # movies with fewer ratings are dropped from the catalog (noisy averages)
 REC_MIN_RATINGS = 20    # a movie needs at least this many ratings to be recommended
-SHRINK = 25             # shrinkage strength for item-item similarity: sim * co / (co + SHRINK)
+SHRINK = 50             # shrinkage strength for item-item similarity: sim * co / (co + SHRINK)
 GENRES = ["Action", "Adventure", "Animation", "Children", "Comedy", "Crime", "Documentary", "Drama",
           "Fantasy", "Film-Noir", "Horror", "IMAX", "Musical", "Mystery", "Romance", "Sci-Fi",
           "Thriller", "War", "Western"]
@@ -121,7 +121,7 @@ def predict(rows: list) -> pd.DataFrame:
         df[g] = [int(g in r["genres"]) for r in rows]
     X = featurize(df)
     mid, lo, hi = (b[k].predict(X) for k in ("mid", "low", "high"))
-    lo, hi = np.minimum(lo, mid), np.maximum(hi, mid)
+    lo, hi = np.minimum(lo - b["q"], mid), np.maximum(hi + b["q"], mid)
     out = pd.DataFrame({"predicted_rating": mid, "low_80": lo, "high_80": hi})
     return out.clip(0.5, 5.0).round(2)
 
@@ -132,12 +132,12 @@ def build_item_matrix(table: pd.DataFrame, ratings: pd.DataFrame):
     evaluated on a train split without leaking held-out ratings.
 
     Returns ``(Cn, B, mid)``:
-      Cn  - row-normalised, user-mean-centred rating matrix (movies x users)
-      B   - binary "who rated what" matrix, used for co-rating counts
+      Cn  - row-normalised "who liked what" matrix (movies x users)
+      B   - binary "who liked what" matrix, used for co-like counts
       mid - Index mapping matrix rows to movieIds
     """
-    r = ratings[ratings.movieId.isin(table.movieId)].copy()
-    r["c"] = r["rating"] - r.groupby("userId")["rating"].transform("mean")
+    r = ratings[ratings.movieId.isin(table.movieId) & (ratings.rating >= 4)].copy()
+    r["c"] = 1.0  # implicit feedback: only whether the user liked the movie
     mid = pd.Index(table.movieId)
     uid = pd.Index(r.userId.unique())
     rows, cols = mid.get_indexer(r.movieId), uid.get_indexer(r.userId)

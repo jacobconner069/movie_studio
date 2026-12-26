@@ -7,7 +7,7 @@
 | Type | 3× `HistGradientBoostingRegressor` (mean, q10, q90) | Item-item collaborative filtering |
 | Input | year, # ratings, genres | One or more liked movieIds |
 | Output | Predicted average rating + 80% interval | Ranked similar movies |
-| Training data | MovieLens latest-small, movies with ≥ 10 ratings | Same ratings, user-centered |
+| Training data | MovieLens latest-small, movies with ≥ 10 ratings | Ratings of 4 or more, as binary likes |
 
 ## Intended use
 

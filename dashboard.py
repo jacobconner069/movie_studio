@@ -73,10 +73,10 @@ predict_tab = html.Div([
     dcc.Graph(id="pr-whatif"),])
 
 recommend_tab = html.Div([
-    html.P("Pick movies you like to form recommendations from item-item collaborative filtering."),
+    html.P("Pick three movies you love and get ten suggestions."),
     html.Div([html.Div([html.Label("Movies you like"),
                         dcc.Dropdown(id="rc-movies", options=TITLE_OPTIONS, multi=True,
-                                     placeholder="Search a title")], style={"flex": 3, "minWidth": 300}),
+                                     placeholder="Search for a movie you love")], style={"flex": 3, "minWidth": 300}),
     html.Div([html.Label("Restrict to genre"), dcc.Dropdown(id="rc-genre", options=GENRE_OPTIONS,
             placeholder="Any")], style={"flex": 1, "minWidth": 160}),
     html.Div([html.Label("How many"), dcc.Slider(id="rc-n", min=5, max=25, step=5, value=10,
@@ -127,12 +127,29 @@ model_tab = html.Div([
         title="What drives predicted ratings")),], style={"display": "flex", "flexWrap": "wrap"}),
     recommender_eval_block(),])
 
-app.layout = html.Div([html.H2("Movie Studio: explore, predict, recommend"),
-    dcc.Tabs([dcc.Tab(label="Explore", children=explore_tab),
+FEEDBACK_URL = "https://github.com/jacobconner069/movie-studio/issues/new"
+
+
+def log_event(name):
+    """Anonymous usage count: only the event name is written to the server log."""
+    print(f"usage event={name}", flush=True)
+
+
+app.layout = html.Div([html.H2("Movie Studio: find your next movie"),
+    dcc.Location(id="url"), html.Div(id="visit-sink"),
+    html.P(html.A("Send feedback", href=FEEDBACK_URL, target="_blank")),
+    dcc.Tabs([dcc.Tab(label="Recommend", children=recommend_tab),
+            dcc.Tab(label="Explore", children=explore_tab),
             dcc.Tab(label="Predict rating", children=predict_tab),
-            dcc.Tab(label="Recommend", children=recommend_tab),
             dcc.Tab(label="About the model", children=model_tab)]),],
     style={"maxWidth": 1200, "margin": "0 auto", "padding": 16, "fontFamily": "sans-serif"})
+
+# Runs once per page load in a real browser, so health checks are not counted.
+@app.callback(Output("visit-sink", "children"), Input("url", "pathname"))
+def count_visit(_):
+    log_event("visit")
+    return ""
+
 
 @app.callback(Output("ex-scatter", "figure"), Output("ex-genre-bar", "figure"),
               Output("ex-table", "data"), Output("ex-count", "children"),
@@ -186,6 +203,7 @@ def predict_cb(year, n, genres):
 def recommend_cb(ids, genre, n):
     if not ids:
         return [], "Select at least one movie to get recommendations."
+    log_event("recommend")
     rec = core.recommend(ids, n, genre)
     if rec.empty:
         return [], "No recommendations found for that combination."

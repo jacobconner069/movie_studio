@@ -130,7 +130,7 @@ def main():
     if args.write_docs:
         docs = core.ROOT / "docs"
         docs.mkdir(exist_ok=True)
-        (docs / "RESULTS.md").write_text(md)
+        (docs / "RESULTS.md").write_text(md, encoding="utf-8")
         print(f"Wrote {docs / 'RESULTS.md'}")
 
 

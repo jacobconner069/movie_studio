@@ -14,7 +14,7 @@ def test_heldout_rating_is_removed_from_similarity_matrices():
     import core
     t = core.movie_table()
     _, ratings = core.load_raw()
-    r = ratings[ratings.movieId.isin(t.movieId)]
+    r = ratings[ratings.movieId.isin(t.movieId) & (ratings.rating >= 4)]
     u, m = int(r.userId.iloc[0]), int(r.movieId.iloc[0])
     keep = ~((r.userId == u) & (r.movieId == m))
     _, B_full, mid = core.build_item_matrix(t, r)

@@ -1,10 +1,10 @@
 # 🎬 Movie Studio: Explore, Predict, Recommend
 
-[![CI](https://github.com/YOUR-USERNAME/movie-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/movie-studio/actions)
+[![CI](https://github.com/jacobconner069/movie-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/jacobconner069/movie-studio/actions)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-An end-to-end data product on the real [MovieLens "latest-small"](https://grouplens.org/datasets/movielens/latest/) dataset (GroupLens Research: ~100,000 ratings, ~9,700 movies, 600+ users). It covers the full workflow: data ingestion → feature engineering → modeling with calibrated uncertainty → honest evaluation → two deployable interfaces.
+An end-to-end data product on the real [MovieLens "latest-small"](https://grouplens.org/datasets/movielens/latest/) dataset (GroupLens Research: ~100,000 ratings, ~9,700 movies, 600+ users). It covers the full workflow: data ingestion → feature engineering → modeling with uncertainty estimates → honest evaluation → two deployable interfaces.
 
 **[Live demo](https://movie-studio-10il.onrender.com)** · **[Project page](https://jacobconner069.github.io/movie-studio/)** · **[API docs](#rest-api)** · **[Model card](MODEL_CARD.md)** · **[Results](docs/RESULTS.md)**
 
@@ -13,7 +13,7 @@ An end-to-end data product on the real [MovieLens "latest-small"](https://groupl
 ## Highlights
 
 - **Predicts a movie's average rating with an 80% prediction interval** (gradient boosting + quantile regression), with measured interval coverage rather than assumed.
-- **Item-based collaborative filtering** using user-centered ratings, cosine similarity, and co-rating shrinkage, all on SciPy sparse matrices.
+- **Item-based collaborative filtering** on implicit "liked" (4 stars or more) feedback, with cosine similarity and co-like shrinkage, all on SciPy sparse matrices.
 - **Evaluated against baselines**: ridge and random forest for the rating model; a most-popular baseline for the recommender, using a hold-out protocol that rebuilds similarities without the hidden rating (no leakage).
 - **One shared layer (`core.py`)** powers a Plotly Dash dashboard *and* a FastAPI service, so the two can never disagree.
 - **Engineering hygiene**: 16 tests that run offline on synthetic data, GitHub Actions CI, Docker image (non-root, health check), typed/validated API.
@@ -38,7 +38,7 @@ An end-to-end data product on the real [MovieLens "latest-small"](https://groupl
 **Requirements:** Python 3.10+ and an internet connection on first run (downloads a ~1 MB dataset).
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/movie-studio.git
+git clone https://github.com/jacobconner069/movie-studio.git
 cd movie-studio
 pip install -r requirements.txt
 python train.py               # optional: the app trains automatically on first launch if skipped
@@ -78,7 +78,7 @@ Offline runs write to `artifacts_offline/`, so they never mix with real artifact
 | `DATA_URL` / `DATA_DIR` | `core.py` | MovieLens latest-small | Dataset source and local path |
 | `MIN_RATINGS` | `core.py` | 10 | Movies with fewer ratings are dropped (noisy averages) |
 | `REC_MIN_RATINGS` | `core.py` | 20 | Minimum ratings for a movie to be recommended |
-| `SHRINK` | `core.py` | 25 | Strength of the co-rating similarity shrinkage |
+| `SHRINK` | `core.py` | 50 | Strength of the co-rating similarity shrinkage |
 
 If you retrain, restart the app: the model and similarity matrix are cached in memory.
 
@@ -96,6 +96,8 @@ If you retrain, restart the app: the model and similarity matrix are cached in m
 | Predict | Recommend |
 |---|---|
 | ![Predict tab](docs/screenshots/predict.png) | ![Recommend tab](docs/screenshots/recommend.png) |
+
+**Usage counts:** the dashboard writes `usage event=visit` and `usage event=recommend` to the server log, with no personal data. Each selection change counts as a recommendation request. Search your host's logs to count them.
 
 ## REST API
 
@@ -131,15 +133,16 @@ Interactive docs are served at `/docs`.
 ### Rating model (`train.py`)
 
 - **Target:** a movie's *average rating*. **Features:** year, log(# ratings), # genres, 19 genre flags.
+- **Calibration:** the quantile bounds are widened using a separate calibration split (conformalized quantile regression); test coverage is 78.9% against an 80% target.
 - **Models:** three `HistGradientBoostingRegressor`s: squared-error (point estimate) plus quantile-loss models at the 10th and 90th percentiles, which together form an 80% prediction interval.
 - **Post-processing:** enforce `low <= prediction <= high`, clip to 0.5–5.0.
 - **Regularization:** shallow trees, `min_samples_leaf`, L2 penalty (only ~2,000 movies).
 
 ### Recommender (`core.py`)
 
-1. Center ratings per user (removes the harsh-vs-generous rater bias).
+1. Keep only ratings of 4 stars or more ("liked").
 2. Each movie becomes a unit-length vector over users.
-3. Similarity = cosine × `co / (co + 25)`, where `co` is the number of users who rated both. The shrinkage stops two obscure movies sharing one fan from looking perfectly similar.
+3. Similarity = cosine × `co / (co + 50)`, where `co` is the number of users who liked both. The shrinkage stops two obscure movies sharing one fan from looking perfectly similar.
 4. For several liked movies, scores are averaged and the liked movies are excluded.
 
 ## Evaluation
@@ -155,18 +158,20 @@ Run `python evaluate.py --write-docs` to regenerate [`docs/RESULTS.md`](docs/RES
 
 | Method | Hit rate | Catalog coverage |
 |---|---|---|
-| Item-based CF (used in app) | 11.0% | 38.6% |
+| Item-based CF (used in app) | 13.0% | 14.0% |
 | Most-popular baseline | 10.3% | 1.0% |
 
 - **Rating model:** 90/10 split plus 5-fold CV, compared with predict-the-mean, ridge regression, and random forest. Interval **coverage** is measured on held-out movies (should be near 80%).
 - **Recommender:** per sampled user, one liked movie (≥ 4★) is hidden, 5 other liked movies seed the recommender, and the similarity matrices are **rebuilt without the hidden rating**. Metrics: hit rate @ 10 and catalog coverage, versus a most-popular baseline.
+
+Held-out test (298 users, shrinkage chosen on 297 others): 11.1% hit rate @ 10 vs 8.4% for most-popular (difference +2.7 points, 95% CI -0.7 to +6.0, so not conclusive). The previous mean-centred method scored 8.1%. Reproduce with `python compare.py`. The tables show a separate 300-user run of `evaluate.py`.
 
 ## Design decisions
 
 | Decision | Why |
 |---|---|
 | Quantile regression instead of a fixed ± band | Intervals adapt to the input, and coverage can be verified empirically |
-| User-centered ratings for similarity | Raw ratings mostly encode how generous the user is |
+| Implicit likes instead of mean-centred ratings | Higher held-out hit rate (11.1% vs 8.1%) |
 | Co-rating shrinkage | Prevents spurious similarity from tiny overlaps |
 | Rebuild matrices for evaluation | Using full-data similarities would leak the hidden rating |
 | Shared `core.py` | One implementation, two interfaces, one set of tests |

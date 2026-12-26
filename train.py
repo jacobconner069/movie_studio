@@ -15,12 +15,18 @@ def main():
     x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.1, random_state=42)
     params = dict(max_iter=250, learning_rate=0.04, max_leaf_nodes=15, min_samples_leaf=20,
                   l2_regularization=1.0, random_state=42)
+    # Conformalized quantile regression: low/high are fit on one part of the training data,
+    # then widened by how far they miss on a separate calibration part.
+    x_fit, x_cal, y_fit, y_cal = train_test_split(x_train, y_train, test_size=0.25, random_state=42)
     mid = HistGradientBoostingRegressor(**params).fit(x_train, y_train)
-    low = HistGradientBoostingRegressor(loss="quantile", quantile=0.1, **params).fit(x_train, y_train)
-    high = HistGradientBoostingRegressor(loss="quantile", quantile=0.9, **params).fit(x_train, y_train)
+    low = HistGradientBoostingRegressor(loss="quantile", quantile=0.1, **params).fit(x_fit, y_fit)
+    high = HistGradientBoostingRegressor(loss="quantile", quantile=0.9, **params).fit(x_fit, y_fit)
+
+    miss = np.maximum(low.predict(x_cal) - y_cal, y_cal - high.predict(x_cal))
+    q = float(np.quantile(miss, min(1.0, 0.8 * (1 + 1 / len(y_cal)))))
 
     pred = mid.predict(x_test)
-    lo, hi = np.minimum(low.predict(x_test), pred), np.maximum(high.predict(x_test), pred)
+    lo, hi = np.minimum(low.predict(x_test) - q, pred), np.maximum(high.predict(x_test) + q, pred)
     cv = cross_val_score(HistGradientBoostingRegressor(**params), x, y, cv=5, scoring="r2")
     imp = permutation_importance(mid, x_test, y_test, n_repeats=5, random_state=42, n_jobs=1)
     rmse = float(np.sqrt(mean_squared_error(y_test, pred)))
@@ -36,7 +42,7 @@ def main():
              "importance": dict(top), "scatter": {"actual": y_test.values[idx].tolist(),
                                                   "pred": pred[idx].tolist()},}
     core.ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"mid": mid, "low": low, "high": high}, core.MODEL_PATH)
+    joblib.dump({"mid": mid, "low": low, "high": high, "q": q}, core.MODEL_PATH)
     core.METRICS_PATH.write_text(json.dumps(metrics))
     print(f"Saved model to {core.MODEL_PATH}\n"
           f"  test R2 = {metrics['r2_test']:.3f}\n"
